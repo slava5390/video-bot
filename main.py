@@ -173,7 +173,63 @@ async def callback_buy_vip(callback: types.CallbackQuery):
         prices=[LabeledPrice(label="VIP на 24 часа", amount=VIP_PRICE_STARS)],
     )
     await callback.answer()
- url = match.group(0)
+@dp.pre_checkout_query()
+async def process_pre_checkout(pre_checkout_query: PreCheckoutQuery):
+    await pre_checkout_query.answer(ok=True)
+
+@dp.message(F.successful_payment)
+async def process_successful_payment(message: types.Message):
+    user = get_user(message.from_user.id)
+    base_time = max(time.time(), user.get("vip_until", 0))
+    user["vip_until"] = base_time + VIP_DURATION_SEC
+    save_db(users_db)
+
+    end_time = datetime.fromtimestamp(user["vip_until"]).strftime("%d.%m.%Y в %H:%M")
+    await message.answer(
+        f"🎉 Спасибо за оплату! **Безлимит на 24 часа активирован** (действует до {end_time}).\n"
+        "Отправляйте любые ссылки на видео!",
+        parse_mode="Markdown"
+    )
+
+def download_video_sync(url: str, filename: str) -> str:
+    ydl_opts = {
+        'format': 'best[ext=mp4][filesize<48M]/best[ext=mp4]/best',
+        'outtmpl': filename,
+        'quiet': True,
+        'no_warnings': True,
+        'max_filesize': 50 * 1024 * 1024,
+    }
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        ydl.download([url])
+    return filename
+
+@dp.message(F.text)
+async def handle_link(message: types.Message):
+    match = URL_PATTERN.search(message.text)
+    if not match:
+        await message.answer("⚠️ Отправьте корректную ссылку на TikTok, YouTube Shorts или Instagram Reels.")
+        return
+
+    user_id = message.from_user.id
+
+    if not await check_subscription(user_id):
+        await message.answer(
+            "🔒 Чтобы скачать видео, подпишитесь на наш канал и нажмите кнопку проверки:",
+            reply_markup=sub_keyboard()
+        )
+        return
+
+    user = get_user(user_id)
+    vip = is_vip_active(user)
+
+    if not vip and user.get("downloads", 0) >= FREE_LIMIT:
+        await message.answer(
+            f"⛔ Ваши {FREE_LIMIT} бесплатные загрузки закончились.\n"
+            f"Подключите безлимит на 24 часа всего за {VIP_PRICE_STARS} Stars:",
+            reply_markup=limit_keyboard()
+        )
+        return
+url = match.group(0)
     status_msg = await message.answer("⏳ Скачиваю видео, подождите 5–15 секунд...")
     file_path = f"video_{user_id}_{message.message_id}.mp4"
 
