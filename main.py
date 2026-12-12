@@ -127,7 +127,7 @@ async def callback_buy_vip(callback: types.CallbackQuery):
         prices=[LabeledPrice(label="VIP на 24 часа", amount=VIP_PRICE_STARS)],
     )
     await callback.answer()
-    ])
+    
 
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message):
