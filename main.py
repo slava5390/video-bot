@@ -22,17 +22,13 @@ from aiogram.types import (
 )
 import yt_dlp
 
-# 1. Токен подтягивается из настроек Bothost (переменная BOT_TOKEN)
 BOT_TOKEN = os.getenv("BOT_TOKEN", "ВСТАВЬТЕ_ВАШ_ТОКЕН_СЮДА")
-
-# 2. Канал для обязательной подписки (бот должен быть там администратором)
 CHANNEL_USERNAME = "@savevideo_now_2026"
 CHANNEL_URL = "https://t.me/savevideo_now_2026"
 
-# 3. Настройки лимита и тарифа на 24 часа за 5 Stars
 FREE_LIMIT = 3
-VIP_PRICE_STARS = 5          # Цена в Telegram Stars
-VIP_DURATION_SEC = 24 * 3600 # 24 часа в секундах
+VIP_PRICE_STARS = 5
+VIP_DURATION_SEC = 24 * 3600
 DB_FILE = "users.json"
 
 logging.basicConfig(level=logging.INFO)
@@ -77,7 +73,6 @@ async def check_subscription(user_id: int) -> bool:
 
 def sub_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
-        
         [InlineKeyboardButton(text="📢 Подписаться на канал", url=CHANNEL_URL)],
         [InlineKeyboardButton(text="✅ Я подписался", callback_data="check_sub")]
     ])
@@ -86,14 +81,100 @@ def limit_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text=f"⭐ Безлимит на 24 часа ({VIP_PRICE_STARS} Stars)", callback_data="buy_vip")],
         [InlineKeyboardButton(text="📢 Наш канал", url=CHANNEL_URL)]
-    ])
-    f"Подключите безлимит на 24 часа всего за {VIP_PRICE_STARS} Stars:",
-            reply_markup=limit_keyboard()
-        )
-        return
+        ])
 
-    url = match.group(0)
-    status_msg = await message.answer("⏳ Скачиваю видео в максимальном качестве, подождите 5–15 секунд...")
+@dp.message(CommandStart())
+async def cmd_start(message: types.Message):
+    get_user(message.from_user.id)
+    await message.answer(
+        "👋 Привет! Я помогу скачать видео без водяных знаков.\n\n"
+        "Просто отправь мне ссылку на **TikTok**, **YouTube Shorts** или **Instagram Reels**.\n"
+        f"🎁 Бесплатно доступно: **{FREE_LIMIT} видео**.\n"
+        f"⭐ Безлимит на 24 часа — всего **{VIP_PRICE_STARS} Stars** (/status — проверить доступ).",
+        parse_mode="Markdown"
+    )
+
+@dp.message(Command("status"))
+async def cmd_status(message: types.Message):
+    user = get_user(message.from_user.id)
+    if is_vip_active(user):
+        end_time = datetime.fromtimestamp(user["vip_until"]).strftime("%d.%m.%Y в %H:%M")
+        await message.answer(f"⭐ У вас активен **VIP-безлимит** до **{end_time}**.", parse_mode="Markdown")
+    else:
+        left = max(0, FREE_LIMIT - user.get("downloads", 0))
+        await message.answer(
+            f"📊 Осталось бесплатных скачиваний: **{left} из {FREE_LIMIT}**.\n"
+            f"Хотите безлимит на 24 часа за {VIP_PRICE_STARS} Stars?",
+            reply_markup=limit_keyboard(),
+            parse_mode="Markdown"
+        )
+
+@dp.callback_query(F.data == "check_sub")
+async def callback_check_sub(callback: types.CallbackQuery):
+    if await check_subscription(callback.from_user.id):
+        await callback.message.edit_text("✅ Подписка подтверждена! Теперь отправьте ссылку на видео.")
+    else:
+        await callback.answer("❌ Вы ещё не подписались на канал!", show_alert=True)
+
+@dp.callback_query(F.data == "buy_vip")
+async def callback_buy_vip(callback: types.CallbackQuery):
+    await callback.message.answer_invoice(
+        title="Безлимитное скачивание на 24 часа",
+        description="Снимает все ограничения на скачивание видео без водяных знаков ровно на 24 часа.",
+        payload="vip_24h",
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(label="VIP на 24 часа", amount=VIP_PRICE_STARS)],
+    )
+    await callback.answer()
+    ])
+
+@dp.message(CommandStart())
+async def cmd_start(message: types.Message):
+    get_user(message.from_user.id)
+    await message.answer(
+        "👋 Привет! Я помогу скачать видео без водяных знаков.\n\n"
+        "Просто отправь мне ссылку на **TikTok**, **YouTube Shorts** или **Instagram Reels**.\n"
+        f"🎁 Бесплатно доступно: **{FREE_LIMIT} видео**.\n"
+        f"⭐ Безлимит на 24 часа — всего **{VIP_PRICE_STARS} Stars** (/status — проверить доступ).",
+        parse_mode="Markdown"
+    )
+
+@dp.message(Command("status"))
+async def cmd_status(message: types.Message):
+    user = get_user(message.from_user.id)
+    if is_vip_active(user):
+        end_time = datetime.fromtimestamp(user["vip_until"]).strftime("%d.%m.%Y в %H:%M")
+        await message.answer(f"⭐ У вас активен **VIP-безлимит** до **{end_time}**.", parse_mode="Markdown")
+    else:
+        left = max(0, FREE_LIMIT - user.get("downloads", 0))
+        await message.answer(
+            f"📊 Осталось бесплатных скачиваний: **{left} из {FREE_LIMIT}**.\n"
+            f"Хотите безлимит на 24 часа за {VIP_PRICE_STARS} Stars?",
+            reply_markup=limit_keyboard(),
+            parse_mode="Markdown"
+        )
+
+@dp.callback_query(F.data == "check_sub")
+async def callback_check_sub(callback: types.CallbackQuery):
+    if await check_subscription(callback.from_user.id):
+        await callback.message.edit_text("✅ Подписка подтверждена! Теперь отправьте ссылку на видео.")
+    else:
+        await callback.answer("❌ Вы ещё не подписались на канал!", show_alert=True)
+
+@dp.callback_query(F.data == "buy_vip")
+async def callback_buy_vip(callback: types.CallbackQuery):
+    await callback.message.answer_invoice(
+        title="Безлимитное скачивание на 24 часа",
+        description="Снимает все ограничения на скачивание видео без водяных знаков ровно на 24 часа.",
+        payload="vip_24h",
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(label="VIP на 24 часа", amount=VIP_PRICE_STARS)],
+    )
+    await callback.answer()
+ url = match.group(0)
+    status_msg = await message.answer("⏳ Скачиваю видео, подождите 5–15 секунд...")
     file_path = f"video_{user_id}_{message.message_id}.mp4"
 
     try:
@@ -124,4 +205,4 @@ async def main():
     await dp.start_polling(bot)
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(main())       
